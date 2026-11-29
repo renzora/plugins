@@ -19,7 +19,7 @@ unsupported-targets = ["wasm32"]
 marketplace_id = "mysql_plugin"
 category = "plugins"
 name = "MySQL"
-tags = ["database", "mysql", "sql", "saves", "storage", "runtime"]
+tags = ["database", "mysql", "sql", "saves", "storage"]
 price_credits = 0
 # Implements `renzora::save::SaveBackend`, which reached the contract after the
 # r1-alpha8-nightly-23nov26 nightly. An engine without it fails this plugin's

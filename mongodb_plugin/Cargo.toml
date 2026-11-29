@@ -19,7 +19,7 @@ unsupported-targets = ["wasm32"]
 marketplace_id = "mongodb_plugin"
 category = "plugins"
 name = "MongoDB"
-tags = ["database", "mongodb", "nosql", "saves", "storage", "runtime"]
+tags = ["database", "mongodb", "nosql", "saves", "storage"]
 price_credits = 0
 # Needs `renzora::save::SaveBackend` and the Rust scripts' `ScriptHook::Event`;
 # publish once a nightly carries both and set this to it.
