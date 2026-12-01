@@ -1,0 +1,35 @@
+# Native plugin, shipped as source: the Renzora editor (and `cargo renzora`)
+# compiles it against the engine it is installed in, not against wherever the
+# `bevy` and `renzora` entries below point. They point rust-analyzer at the
+# engine repository at an engine tag, which cargo clones once per machine; bump
+# the tag to match the engine you target. Keep the `bevy` entry all the same:
+# Bevy's derive macros look for it by name. `cargo build` here is refused by
+# `renzora::plugin!` with an explanation, because it would build a second Bevy.
+[workspace]
+
+[package]
+name = "key_display"
+version = "1.0.0"
+edition = "2021"
+description = "Shows the keys you press in a rounded overlay in a corner of the editor, for tutorials and screen recordings."
+
+[lib]
+crate-type = ["dylib"]
+
+[dependencies]
+bevy = { git = "https://github.com/renzora/engine", tag = "r1-alpha8-nightly-23nov26" }
+# `editor` for the shortcut that toggles the overlay, `ui` for the Settings
+# section and the overlay's fonts and theme colours.
+renzora = { git = "https://github.com/renzora/engine", tag = "r1-alpha8-nightly-23nov26", package = "renzora_sdk", features = ["editor", "ui"] }
+
+# Nothing third-party, so cargo is never invoked and the build stays offline.
+
+# Marketplace listing (`renzora publish`). Cargo ignores this section.
+[package.metadata.renzora]
+marketplace_id = "key_display"
+category = "plugins"
+name = "Key Display"
+thumbnail = "thumbnail.webp"
+tags = ["editor", "tools", "input", "tutorials", "recording"]
+price_credits = 0
+min_engine_version = "r1-alpha8"

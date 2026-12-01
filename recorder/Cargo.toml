@@ -1,0 +1,38 @@
+# Native plugin, shipped as source: the Renzora editor (and `cargo renzora`)
+# compiles it against the engine it is installed in, not against wherever the
+# `bevy` and `renzora` entries below point. They point rust-analyzer at the
+# engine repository at an engine tag, which cargo clones once per machine; bump
+# the tag to match the engine you target. Keep the `bevy` entry all the same:
+# Bevy's derive macros look for it by name. `cargo build` here is refused by
+# `renzora::plugin!` with an explanation, because it would build a second Bevy.
+[workspace]
+
+[package]
+name = "recorder"
+version = "1.0.0"
+edition = "2021"
+description = "Record the editor window or the scene viewport to an MP4 video or a PNG sequence."
+
+[lib]
+crate-type = ["dylib"]
+
+[dependencies]
+bevy = { git = "https://github.com/renzora/engine", tag = "r1-alpha8-nightly-23nov26" }
+# `editor` for the shortcut, `ui` for the Settings section.
+renzora = { git = "https://github.com/renzora/engine", tag = "r1-alpha8-nightly-23nov26", package = "renzora_sdk", features = ["editor", "ui"] }
+
+# Nothing third-party. MP4 encoding is done by an `ffmpeg` found on PATH rather
+# than by a linked encoder: every pure-Rust H.264 option either compiles a C
+# codec at install time or writes files most players refuse, and ffmpeg is
+# already on the machine of nearly everyone who edits video. Without it the
+# recording is a PNG sequence, which needs nothing.
+
+# Marketplace listing (`renzora publish`). Cargo ignores this section.
+[package.metadata.renzora]
+marketplace_id = "recorder"
+category = "plugins"
+name = "Screen Recorder"
+thumbnail = "thumbnail.webp"
+tags = ["editor", "tools", "recording", "video", "tutorials"]
+price_credits = 0
+min_engine_version = "r1-alpha8"
