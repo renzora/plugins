@@ -142,7 +142,12 @@ impl Plugin for RagdollPlugin {
                 Update,
                 (
                     generate::build_ragdolls,
-                    (toggle::apply_ragdoll_state, blend::update_blend_weights).chain(),
+                    (
+                        toggle::apply_ragdoll_state,
+                        toggle::get_up_where_fallen,
+                        blend::update_blend_weights,
+                    )
+                        .chain(),
                 ),
             )
             // The blended and partial paths (see `blend`): physics' own pose

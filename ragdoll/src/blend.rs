@@ -43,6 +43,11 @@ pub struct BoneBlend {
     pub(crate) root: Entity,
     /// Where the physics last put this bone.
     pub(crate) physics: Transform,
+    /// The bone's pose when it went limp: what it gets up into when nothing
+    /// animates it. A character with no animation playing used to stay
+    /// frozen in its last ragdoll pose, since the get-up blends toward
+    /// whatever the animation writes and nothing wrote anything.
+    pub(crate) before: Transform,
     /// The bone is a dynamic body right now.
     pub(crate) simulated: bool,
     /// The bone still has its animation link (anything but a full ragdoll).
@@ -73,10 +78,15 @@ pub fn restore_physics_pose(mut bones: Query<(&BoneBlend, &mut Transform)>) {
     }
 }
 
-pub fn capture_physics_pose(mut bones: Query<(&mut BoneBlend, &Transform)>) {
-    for (mut blend, transform) in &mut bones {
+/// Record where the physics put each simulated bone; and for a bone getting
+/// up, put its pose from before the fall back, for the animation to write over
+/// if one is playing.
+pub fn capture_physics_pose(mut bones: Query<(&mut BoneBlend, &mut Transform)>) {
+    for (mut blend, mut transform) in &mut bones {
         if blend.simulated {
             blend.physics = *transform;
+        } else if blend.involved && *transform != blend.before {
+            *transform = blend.before;
         }
     }
 }

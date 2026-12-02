@@ -144,6 +144,11 @@ pub fn apply_ragdoll_state(
                 state.was_active = ragdoll.active;
                 if was_active && !ragdoll.active {
                     state.fade = if ragdoll.get_up_time > 0.0 { 1.0 / ragdoll.get_up_time } else { f32::INFINITY };
+                    // A whole-body ragdoll gets up where it fell, not where
+                    // it started. A partial one never left its root.
+                    if whole && full {
+                        commands.entity(root).try_insert(GetUpHere);
+                    }
                 }
                 if pause != state.paused {
                     state.paused = pause;
@@ -162,6 +167,182 @@ pub fn apply_ragdoll_state(
             }
         }
     }
+}
+
+/// On a ragdoll root that just switched off: move it to where the body lies
+/// before the get-up blend starts. See [`get_up_where_fallen`].
+#[derive(Component)]
+pub(crate) struct GetUpHere;
+
+/// Furthest below the hips the ground is looked for, in metres.
+const GROUND_SEARCH: f32 = 20.0;
+
+/// Move each ragdoll that just switched off to where its body lies: the root
+/// under the hips, on the ground found below them.
+///
+/// The ragdoll moves the bones and never the root, so a character that fell
+/// off a ledge and got up did it back on the ledge, its body sliding up out
+/// of the fall. The top bones are given the opposite offset, so on this frame
+/// the body does not move at all; it is the pose the get-up blends toward
+/// (the animation, or the pose from before the fall) that now stands where
+/// the body lies.
+pub fn get_up_where_fallen(world: &mut World) {
+    let roots: Vec<Entity> = world.query_filtered::<Entity, With<GetUpHere>>().iter(world).collect();
+    for root in roots {
+        world.entity_mut(root).remove::<GetUpHere>();
+
+        // The ragdoll's bones, and the top ones: those not hanging off
+        // another bone, which the root's move would carry along.
+        let mut bones = Vec::new();
+        let mut stack = vec![root];
+        while let Some(e) = stack.pop() {
+            if world.get::<RagdollBone>(e).is_some() {
+                bones.push(e);
+            }
+            if let Some(kids) = world.get::<Children>(e) {
+                stack.extend(kids.iter());
+            }
+        }
+        let tops: Vec<Entity> = bones
+            .iter()
+            .copied()
+            .filter(|&b| {
+                world.get::<ChildOf>(b).is_none_or(|p| world.get::<RagdollBone>(p.parent()).is_none())
+            })
+            .collect();
+        if tops.is_empty() {
+            continue;
+        }
+        // The hips: down from each top bone to the first one the skeleton
+        // branches at (spine one way, legs the other). Not the top bone
+        // itself: many rigs put a `root` bone at the feet above the pelvis,
+        // and lying down that sits a leg's length away from the body, so the
+        // character got up where its feet had been.
+        let branch = |mut bone: Entity| -> Entity {
+            loop {
+                let kids: Vec<Entity> = world
+                    .get::<Children>(bone)
+                    .map(|c| c.iter().filter(|&k| world.get::<RagdollBone>(k).is_some()).collect())
+                    .unwrap_or_default();
+                match kids.as_slice() {
+                    [only] => bone = *only,
+                    _ => return bone,
+                }
+            }
+        };
+        let hips = tops
+            .iter()
+            .filter_map(|&t| world.get::<GlobalTransform>(branch(t)).map(|g| g.translation()))
+            .sum::<Vec3>()
+            / tops.len() as f32;
+        let Some(root_at) = world.get::<GlobalTransform>(root).map(|g| g.translation()) else {
+            continue;
+        };
+
+        let ground = {
+            use renzora::physics::{Cast, PhysicsBackends, PhysicsDim};
+            let cast = Cast::ray(PhysicsDim::D3, hips + Vec3::Y * 0.25, Vec3::NEG_Y, GROUND_SEARCH)
+                .excluding(bones.iter().copied().chain([root]))
+                .colliding_with(!crate::generate::RAGDOLL_LAYER);
+            PhysicsBackends::cast_one(world, cast).map(|hit| hit.point.y)
+        };
+        let mut target = Vec3::new(hips.x, ground.unwrap_or(root_at.y), hips.z);
+        if let Some(body) = world.get::<crate::generate::RagdollBody>(root).copied() {
+            let scale = world.get::<GlobalTransform>(root).map_or(1.0, |g| g.scale().max_element());
+            let exclude: Vec<Entity> = bones.iter().copied().chain([root]).collect();
+            target = clear_of_walls(world, target, body.radius * scale, &exclude);
+        }
+        let delta = target - root_at;
+        if delta.length_squared() < 1e-6 {
+            continue;
+        }
+
+        // Each top bone's parent, as it is now (before the move), turns the
+        // world offset into that bone's own space.
+        let undo: Vec<(Entity, Vec3)> = tops
+            .iter()
+            .filter_map(|&t| {
+                let parent = world.get::<ChildOf>(t)?.parent();
+                let to_local = world.get::<GlobalTransform>(parent)?.affine().inverse();
+                Some((t, to_local.transform_vector3(delta)))
+            })
+            .collect();
+
+        let root_delta = match world.get::<ChildOf>(root).and_then(|p| world.get::<GlobalTransform>(p.parent())) {
+            Some(parent) => parent.affine().inverse().transform_vector3(delta),
+            None => delta,
+        };
+        if let Some(mut t) = world.get_mut::<Transform>(root) {
+            t.translation += root_delta;
+        }
+        for (bone, local) in undo {
+            if let Some(mut t) = world.get_mut::<Transform>(bone) {
+                t.translation -= local;
+            }
+            if let Some(mut b) = world.get_mut::<BoneBlend>(bone) {
+                b.physics.translation -= local;
+            }
+        }
+    }
+}
+
+/// Rays out from where the body will stand, at knee, waist and chest height.
+const WALL_PROBE_HEIGHTS: [f32; 3] = [0.3, 0.55, 0.75];
+/// Directions around the body the rays go in.
+const WALL_PROBE_DIRECTIONS: usize = 12;
+/// Rounds of pushing: a body pressed into a corner moves off one wall, then
+/// the other.
+const WALL_PROBE_ROUNDS: usize = 3;
+
+/// `feet` moved out of the walls around it, so a body standing there with
+/// `radius` is clear of them.
+///
+/// A body that fell against a wall lies with its hips beside it, and standing
+/// up on that spot put its back and shoulders into the wall. Rays from where
+/// it will stand find anything closer than its width and push away from it;
+/// the floor and anything below the knees is left alone, so a body that fell
+/// onto a step does not walk off it.
+fn clear_of_walls(world: &World, feet: Vec3, radius: f32, exclude: &[Entity]) -> Vec3 {
+    use renzora::physics::{Cast, PhysicsBackends, PhysicsDim};
+    if radius <= 0.0 {
+        return feet;
+    }
+    let height = radius / crate::generate::BODY_RADIUS_SHARE;
+    let mut at = feet;
+    for _ in 0..WALL_PROBE_ROUNDS {
+        let mut push = Vec3::ZERO;
+        for share in WALL_PROBE_HEIGHTS {
+            let origin = at + Vec3::Y * height * share;
+            // The furthest push each way along x and z, not the sum over every
+            // ray that sees the same wall, which would push several times too
+            // far. Walls on opposite sides cancel to the middle between them.
+            let (mut lo, mut hi) = (Vec3::ZERO, Vec3::ZERO);
+            for i in 0..WALL_PROBE_DIRECTIONS {
+                let angle = i as f32 / WALL_PROBE_DIRECTIONS as f32 * std::f32::consts::TAU;
+                let dir = Vec3::new(angle.cos(), 0.0, angle.sin());
+                let cast = Cast::ray(PhysicsDim::D3, origin, dir, radius)
+                    .excluding(exclude.iter().copied())
+                    .colliding_with(!crate::generate::RAGDOLL_LAYER);
+                let Some(hit) = PhysicsBackends::cast_one(world, cast) else { continue };
+                // Push along the wall's own normal, flattened: a ray grazing a
+                // wall at an angle still moves the body straight off it.
+                let away = Vec3::new(hit.normal.x, 0.0, hit.normal.z).normalize_or(-dir);
+                let depth = (radius - hit.distance) * away.dot(-dir).max(0.0);
+                let step = away * depth;
+                lo = lo.min(step);
+                hi = hi.max(step);
+            }
+            let deepest = lo + hi;
+            if deepest.length_squared() > push.length_squared() {
+                push = deepest;
+            }
+        }
+        if push.length_squared() < 1e-6 {
+            break;
+        }
+        at += push;
+    }
+    at
 }
 
 fn push_pause(queue: &mut Option<ResMut<AnimationCommandQueue>>, entity: Entity, pause: bool) {
@@ -225,6 +406,9 @@ fn set_bones_recursive(
         }
         match blend {
             Some(mut b) => {
+                if simulate && !b.simulated {
+                    b.before = *transform;
+                }
                 // A bone that was simulating when the ragdoll switched off stays
                 // in the get-up blend; a re-activation starts the set afresh.
                 b.involved = simulate || (!walk.active && (b.simulated || b.involved));
@@ -236,6 +420,7 @@ fn set_bones_recursive(
                 commands.entity(entity).try_insert(BoneBlend {
                     root: walk.root,
                     physics: *transform,
+                    before: *transform,
                     simulated: simulate,
                     linked: !sever,
                     involved: simulate,
