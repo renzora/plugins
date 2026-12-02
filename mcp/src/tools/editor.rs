@@ -8,7 +8,7 @@ use renzora::{
     ActiveTimeline, AutoSaveSettings, CameraViewRequest, KeyframeRequests, CreateNodeRequested, EditorSelection, ExportRequested, ImportPick,
     ImportRequested, IsolationMode, NewSceneRequested, OpenCodeEditorFile, OpenScenePathRequested,
     OpenSceneRequested, OpenUiTemplateFile, PlayModeState, SaveAsSceneRequested,
-    SaveSceneRequested, ToggleCommandPaletteRequested, ToggleSettingsRequested, TutorialRequested,
+    SaveSceneRequested, ToggleCommandPaletteRequested, ToggleSettingsRequested,
     UpdateRequested,
 };
 
@@ -98,7 +98,6 @@ pub(super) fn editor_request(world: &mut World, args: &Value) -> ToolReply {
         "import_files" => world.insert_resource(ImportRequested(ImportPick::Files)),
         "import_folder" => world.insert_resource(ImportRequested(ImportPick::Folder)),
         "check_updates" => world.insert_resource(UpdateRequested),
-        "tutorial" => world.insert_resource(TutorialRequested),
         "settings" => world.insert_resource(ToggleSettingsRequested),
         "create_node" => world.insert_resource(CreateNodeRequested),
         "command_palette" => world.insert_resource(ToggleCommandPaletteRequested),
@@ -135,7 +134,7 @@ pub(super) fn editor_request(world: &mut World, args: &Value) -> ToolReply {
 }
 
 const REQUESTS: &str = "save_scene, save_scene_as, new_scene, open_scene, open_scene_path, \
-open_code_file, open_ui_template, export, import_files, import_folder, check_updates, tutorial, \
+open_code_file, open_ui_template, export, import_files, import_folder, check_updates, \
 settings, create_node, command_palette, isolation";
 
 pub(super) fn select_entities(world: &mut World, args: &Value) -> ToolReply {

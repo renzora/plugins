@@ -317,8 +317,10 @@ fn walk(root: &Path, dir: &Path, exts: &[&str], contains: Option<&str>, out: &mu
 // Materials
 // ============================================================================
 
-/// Point an entity's meshes at a `.material`, writing a new one first when the
-/// caller gave colours rather than a file.
+/// Point an entity's meshes or sprites at a `.material` or a hand-written
+/// `.wesl` / `.wgsl` shader, writing a new `.material` first when the caller
+/// gave colours rather than a file. The engine checks a shader against what it
+/// is put on and reports a mismatch in the Console, so this does not.
 pub fn set_material(world: &mut World, args: &Value) -> ToolReply {
     let Some(entity) = arg_entity(args, "entity") else {
         return ToolReply::Failed("set_material needs an entity id".into());
@@ -329,8 +331,8 @@ pub fn set_material(world: &mut World, args: &Value) -> ToolReply {
 
     let (path, created) = match args.get("path").and_then(Value::as_str) {
         Some(raw) => match bring_into_project(world, raw, "materials") {
-            Ok(rel) if rel.ends_with(".material") => (rel, false),
-            Ok(rel) => return ToolReply::Failed(format!("{rel} is not a .material file")),
+            Ok(rel) if [".material", ".wesl", ".wgsl"].iter().any(|e| rel.ends_with(e)) => (rel, false),
+            Ok(rel) => return ToolReply::Failed(format!("{rel} is not a .material, .wesl or .wgsl file")),
             Err(why) => return ToolReply::Failed(why),
         },
         None => match write_pbr_material(world, args) {
@@ -352,7 +354,10 @@ pub fn set_material(world: &mut World, args: &Value) -> ToolReply {
         // A shape counts before its mesh exists: `spawn_entity` leaves the
         // mesh to the engine, which builds it from `MeshPrimitive` next frame,
         // so a material set straight after a spawn found no mesh and failed.
-        if world.get::<Mesh3d>(at).is_some() || world.get::<renzora::MeshPrimitive>(at).is_some() {
+        if world.get::<Mesh3d>(at).is_some()
+            || world.get::<renzora::MeshPrimitive>(at).is_some()
+            || world.get::<Sprite>(at).is_some()
+        {
             targets.push(at);
         }
         if recursive {
@@ -363,7 +368,7 @@ pub fn set_material(world: &mut World, args: &Value) -> ToolReply {
     }
     if targets.is_empty() {
         return ToolReply::Failed(format!(
-            "{} has no mesh{}; a material goes on a mesh",
+            "{} has no mesh or sprite{}; a material goes on one of those",
             entity_id(entity),
             if recursive { " and none under it" } else { "" }
         ));

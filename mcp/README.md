@@ -90,6 +90,7 @@ the console of whatever project is open.
 | `profiler_spikes` | The slowest frames, and what took longer than usual in each |
 | `memory_report` | What the editor holds in memory now, by kind of asset, and how much is outside the assets |
 | `project_load` | How long the last project load took, stage by stage; with `reload`, reopens the project (unsaved-changes prompt included) and times a fresh load; with `wait`, times the next load however it starts, such as a project opened from the launcher |
+| `create_project` | Creates a new project in a new or empty folder and opens it, with no folder picker; answers once it has loaded |
 
 Entity ids are opaque strings. They are the decimal form of `Entity::to_bits`,
 and strings rather than numbers because those bits pack a generation into the

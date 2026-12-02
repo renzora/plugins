@@ -145,7 +145,7 @@ fn call(id: Value, params: &Value, tx: &Sender<ToolCall>, state: &ServerState) -
         "screenshot" | "game_screenshot" => SCREENSHOT_TIMEOUT,
         // A copy of a big folder is bounded by the disk, not by a frame.
         "import_model" | "copy_into_project" => IMPORT_TIMEOUT,
-        crate::load::TOOL => LOAD_TIMEOUT,
+        crate::load::TOOL | crate::load::CREATE_TOOL => LOAD_TIMEOUT,
         n if crate::input::is_input_tool(n) => INPUT_TIMEOUT,
         _ => CALL_TIMEOUT,
     };
@@ -568,7 +568,7 @@ fn catalogue() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "request": { "type": "string", "enum": ["save_scene", "save_scene_as", "new_scene", "open_scene", "open_scene_path", "open_code_file", "open_ui_template", "export", "import_files", "import_folder", "check_updates", "tutorial", "settings", "create_node", "command_palette", "isolation"], "description": "Which request to make. Prefer open_scene_path over open_scene, create_scene over new_scene plus save_scene_as, and copy_into_project or import_model over import_files and import_folder: those open a dialog a person has to answer." },
+                    "request": { "type": "string", "enum": ["save_scene", "save_scene_as", "new_scene", "open_scene", "open_scene_path", "open_code_file", "open_ui_template", "export", "import_files", "import_folder", "check_updates", "settings", "create_node", "command_palette", "isolation"], "description": "Which request to make. Prefer open_scene_path over open_scene, create_scene over new_scene plus save_scene_as, and copy_into_project or import_model over import_files and import_folder: those open a dialog a person has to answer." },
                     "path": { "type": "string", "description": "For open_scene_path, open_code_file and open_ui_template." },
                     "active": { "type": "boolean", "description": "For isolation. Omit to toggle." }
                 },
@@ -692,12 +692,12 @@ fn catalogue() -> Value {
         },
         {
             "name": "set_material",
-            "description": "Give an entity's meshes a material. Either name an existing .material file, or give colours and a new .material is written into the project's materials folder. Applies to every mesh under the entity by default, so it works on an imported model as well as a shape.",
+            "description": "Give an entity's meshes or sprites a material. Either name an existing .material file or hand-written .wesl/.wgsl shader, or give colours and a new .material is written into the project's materials folder. Applies to every mesh or sprite under the entity by default, so it works on an imported model as well as a shape. A shader that does not fit what it is put on is refused with the reason in the Console (read_console).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "entity": entity_arg("The entity whose meshes get the material."),
-                    "path": { "type": "string", "description": "An existing .material, project-relative or absolute. Omit to write a new one from the fields below." },
+                    "path": { "type": "string", "description": "An existing .material, .wesl or .wgsl, project-relative or absolute. Omit to write a new .material from the fields below." },
                     "name": { "type": "string", "description": "File name for a new material (default material). A number is added if taken." },
                     "base_color": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 4, "description": "Linear RGB or RGBA 0..1. Alpha below 1 makes it transparent." },
                     "metallic": { "type": "number", "description": "0..1 (default 0)." },

@@ -2,8 +2,11 @@
 
 ## 1.8.0
 
+- fix: builds again on engines without the Getting Started tutorial; the `tutorial` editor request is gone with it.
 - feat: `ime_compose` types through an input method, sending preedit and commit events as the OS IME does, to test Korean, Japanese and Chinese input.
 - feat: `game_input` moves and clicks the mouse, types text and sends IME composition in the running game (`pointer`, `mouse_button`, `text`, `ime_preedit`, `ime_commit`). Needs an r1-alpha8 nightly whose live link carries them.
+- feat: `create_project` creates a new project in a folder and opens it, with no folder picker. Needs an r1-alpha8 nightly that has `renzora::create_project`.
+- feat: `set_material` takes a hand-written `.wesl` or `.wgsl` shader as well as a `.material`, and puts materials on sprites as well as meshes.
 
 ## 1.7.0
 

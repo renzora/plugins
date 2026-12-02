@@ -106,6 +106,10 @@ fn dispatch(world: &mut World, call: ToolCall) {
         crate::load::start(world, &args, reply);
         return;
     }
+    if name == crate::load::CREATE_TOOL {
+        crate::load::create(world, &args, reply);
+        return;
+    }
     // Input plays out over several frames, one step each.
     if crate::input::is_input_tool(&name) {
         crate::input::start(world, &name, &args, reply);

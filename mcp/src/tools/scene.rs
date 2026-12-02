@@ -537,13 +537,36 @@ fn duplicate_once(world: &mut World, entity: Entity, name: Option<&str>, offset:
 /// [`backend_components`]), whichever backend that is: the copy carries the
 /// engine's physics data, and the backend builds its own parts for it exactly
 /// as it does on a fresh spawn.
+///
+/// `HideInHierarchy` descendants are removed from the copy: they are runtime
+/// parts (a particle effect's renderer children) that the copy's own
+/// components rebuild, and cloned they became named rows drawing a stale
+/// second copy of the effect.
 fn clone_subtree(world: &mut World, entity: Entity) -> Entity {
     let skip = backend_components(world);
-    world
+    let copy = world
         .entity_mut(entity)
         .clone_and_spawn_with_opt_out(|builder| {
             builder.linked_cloning(true).deny_by_ids(skip);
-        })
+        });
+    let mut stack = vec![copy];
+    let mut doomed = Vec::new();
+    while let Some(e) = stack.pop() {
+        let Some(children) = world.get::<Children>(e) else { continue };
+        for child in children.iter() {
+            if world.get::<renzora::HideInHierarchy>(child).is_some() {
+                doomed.push(child);
+            } else {
+                stack.push(child);
+            }
+        }
+    }
+    for e in doomed {
+        if let Ok(ent) = world.get_entity_mut(e) {
+            ent.despawn();
+        }
+    }
+    copy
 }
 
 /// The components physics backends keep on entities, found by the type-path

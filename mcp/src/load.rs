@@ -11,6 +11,10 @@
 //! The reopen goes through [`renzora::RequestSwitchProject`], the same path as
 //! File > Recent Projects, so an unsaved scene gets the editor's own "save
 //! before switching?" prompt rather than being thrown away by a tool call.
+//!
+//! `create_project` lives here too: it writes a project with the engine's own
+//! [`renzora::create_project`], the one the launcher's New Project calls, and
+//! then opens it through that same reopen path, so it needs no folder picker.
 
 use bevy::prelude::*;
 use renzora::load_timeline::LoadTimeline;
@@ -24,6 +28,7 @@ use crate::ToolReply;
 
 pub const TOOL: &str = "project_load";
 pub const MEMORY_TOOL: &str = "memory_report";
+pub const CREATE_TOOL: &str = "create_project";
 
 /// What the editor holds in memory now: the process total, and what each kind
 /// of asset accounts for in it. Answered at once: the breakdown is kept
@@ -73,7 +78,89 @@ pub fn catalogue() -> Value {
                 "project": { "type": "string", "description": "A project folder (or its project.toml) to open and time instead of the open one. Implies reload." }
             }
         }
+    }, {
+        "name": CREATE_TOOL,
+        "description": "Create a new project in a folder and open it, with no folder picker: the same project.toml and empty scenes/main.bsn the launcher's New Project writes. The folder must be new or empty. From inside a project, leaving it goes through the editor's \"save before switching?\" prompt when anything is unsaved. Answers once the new project has loaded.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": { "type": "string", "description": "Absolute folder for the project, such as C:/Users/me/Documents/my_game. Made if missing." },
+                "name": { "type": "string", "description": "The project's display name (default the folder's name)." },
+                "open": { "type": "boolean", "description": "Open it once made (default true)." }
+            },
+            "required": ["path"]
+        }
     }])
+}
+
+/// `create_project`: write a new project, then open it the way `project_load`
+/// with `project` does and answer when it has loaded.
+///
+/// Refuses a folder with anything in it. The launcher's New Project trusts the
+/// person who picked the folder; a tool call names a path in text, and a typo
+/// that lands on `Documents` would scatter `scenes/` and `project.toml` into
+/// it. An empty folder is fine, since that is what someone makes first.
+pub fn create(world: &mut World, args: &Value, reply: Sender<ToolReply>) {
+    let Some(path) = args.get("path").and_then(Value::as_str).map(str::trim).filter(|p| !p.is_empty()) else {
+        let _ = reply.send(ToolReply::Failed("path is required: the folder to make the project in".into()));
+        return;
+    };
+    let root = PathBuf::from(path);
+    if !root.is_absolute() {
+        let _ = reply.send(ToolReply::Failed(format!(
+            "{path} is relative; give an absolute folder, since a new project is outside the open one"
+        )));
+        return;
+    }
+    if root.join("project.toml").is_file() {
+        let _ = reply.send(ToolReply::Failed(format!(
+            "{} is already a project; open it with project_load and project",
+            root.display()
+        )));
+        return;
+    }
+    if root.exists() {
+        let occupied = match std::fs::read_dir(&root) {
+            Ok(mut entries) => entries.next().is_some(),
+            Err(e) => {
+                let _ = reply.send(ToolReply::Failed(format!("cannot read {}: {e}", root.display())));
+                return;
+            }
+        };
+        if occupied {
+            let _ = reply.send(ToolReply::Failed(format!(
+                "{} is not empty; a new project needs a new or empty folder",
+                root.display()
+            )));
+            return;
+        }
+    }
+    let name = args
+        .get("name")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map(str::to_string)
+        .or_else(|| root.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| "New Project".to_string());
+
+    if let Err(e) = renzora::create_project(&root, &name) {
+        let _ = reply.send(ToolReply::Failed(format!(
+            "could not create the project at {}: {e}",
+            root.display()
+        )));
+        return;
+    }
+    if !args.get("open").and_then(Value::as_bool).unwrap_or(true) {
+        let _ = reply.send(ToolReply::Text(format!(
+            "Created project \"{name}\" at {}. Open it with project_load and project.",
+            root.display()
+        )));
+        return;
+    }
+    // Open it through the project_load path, so the answer waits for the load
+    // and reports it, and the unsaved-changes prompt still applies.
+    start(world, &json!({ "project": root.to_string_lossy() }), reply);
 }
 
 pub fn start(world: &mut World, args: &Value, reply: Sender<ToolReply>) {
