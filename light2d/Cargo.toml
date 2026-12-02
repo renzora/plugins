@@ -1,0 +1,37 @@
+# Native plugin, shipped as source: the Renzora editor (and `cargo renzora`)
+# compiles it against the engine it is installed in, not against wherever the
+# `bevy` and `renzora` entries below point. They point rust-analyzer at the
+# engine repository at an engine tag, which cargo clones once per machine; bump
+# the tag to match the engine you target. Keep the `bevy` entry all the same:
+# Bevy's derive macros look for it by name. `cargo build` here is refused by
+# `renzora::plugin!` with an explanation, because it would build a second Bevy.
+[workspace]
+
+[package]
+name = "light2d"
+version = "0.1.0"
+edition = "2024"
+description = "2D lights and shadows: point lights, occluders, soft shadows, z-sorted occlusion, normal maps and light banding."
+license = "MIT OR Apache-2.0"
+
+[lib]
+crate-type = ["dylib"]
+
+[dependencies]
+bevy = { git = "https://github.com/renzora/engine", tag = "r1-alpha8-nightly-23nov26" }
+renzora = { git = "https://github.com/renzora/engine", tag = "r1-alpha8-nightly-23nov26", package = "renzora_sdk" }
+
+# Plain crates used only inside the plugin, so a private copy of each is fine.
+# `bytemuck` and `indexmap` are NOT listed: Bevy's buffer and render-phase types
+# are bounded on them, so the plugin takes Bevy's own copies from
+# `renzora::bytemuck` / `renzora::indexmap` (see src/lib.rs).
+bitflags = { version = "2.10" }
+fixedbitset = { version = "0.5.7" }
+
+# Marketplace listing (`renzora publish`). Cargo ignores this section.
+[package.metadata.renzora]
+marketplace_id = "light2d"
+category = "plugins"
+tags = ["rendering", "2d", "lighting", "shadows"]
+price_credits = 0
+min_engine_version = "r1-alpha8"
