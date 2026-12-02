@@ -354,9 +354,14 @@ pub fn set_material(world: &mut World, args: &Value) -> ToolReply {
         // A shape counts before its mesh exists: `spawn_entity` leaves the
         // mesh to the engine, which builds it from `MeshPrimitive` next frame,
         // so a material set straight after a spawn found no mesh and failed.
-        if world.get::<Mesh3d>(at).is_some()
-            || world.get::<renzora::MeshPrimitive>(at).is_some()
-            || world.get::<Sprite>(at).is_some()
+        // A particle effect's draw mesh keeps its own material: giving it a
+        // second one crashed the renderer (see `MaterialOwned`). So "every
+        // mesh under this group" passes a particle effect in the group by.
+        let owned = world.get::<renzora::MaterialOwned>(at).is_some();
+        if !owned
+            && (world.get::<Mesh3d>(at).is_some()
+                || world.get::<renzora::MeshPrimitive>(at).is_some()
+                || world.get::<Sprite>(at).is_some())
         {
             targets.push(at);
         }
