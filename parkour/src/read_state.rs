@@ -36,6 +36,18 @@ pub struct ParkourReadState {
     /// movement input and to hold the camera steady through the move.
     pub traversing: bool,
     pub hanging: bool,
+    /// Hanging with the feet planted on the wall below (rather than
+    /// dangling), for picking a braced hang clip.
+    pub hang_braced: bool,
+    /// On narrow footing (a beam, a post top) and slowed to the controller's
+    /// balance speed, for picking a careful walk clip.
+    pub balancing: bool,
+    /// Stopped at an edge by the edge stop (walking into a drop).
+    pub at_edge: bool,
+    /// On the ground with a drop just ahead of the way the body is moving,
+    /// looking further at speed: for cutting a roll short before it carries
+    /// the character off a small platform.
+    pub drop_ahead: bool,
     pub climbing: bool,
     pub wall_running: bool,
     pub swinging: bool,
@@ -49,6 +61,31 @@ pub struct ParkourReadState {
     pub near_ladder: bool,
     /// Height of the ledge ahead, above the character's feet (`0` if none).
     pub ledge_height: f32,
+
+    // The traversal in progress, for an animation setup of a game's own to
+    // play the matching clip in step with the move. All four default, so a
+    // scene saved before they existed still loads.
+    /// `vault`, `step_up`, `climb_low`, `climb_high` or `mantle` while one
+    /// plays, otherwise empty.
+    #[serde(default)]
+    #[reflect(default)]
+    pub traversal_kind: String,
+    /// How far through it, `0..=1`.
+    #[serde(default)]
+    #[reflect(default)]
+    pub traversal_progress: f32,
+    /// How long the whole move takes, in seconds.
+    #[serde(default)]
+    #[reflect(default)]
+    pub traversal_duration: f32,
+    /// The playback rate its clip needs to end with the move. `1` when idle.
+    #[serde(default = "one")]
+    #[reflect(default = "one")]
+    pub traversal_clip_rate: f32,
+}
+
+fn one() -> f32 {
+    1.0
 }
 
 impl Default for ParkourReadState {
@@ -65,6 +102,10 @@ impl Default for ParkourReadState {
             speed: 0.0,
             traversing: false,
             hanging: false,
+            hang_braced: false,
+            balancing: false,
+            at_edge: false,
+            drop_ahead: false,
             climbing: false,
             wall_running: false,
             swinging: false,
@@ -73,6 +114,10 @@ impl Default for ParkourReadState {
             can_grab: false,
             near_ladder: false,
             ledge_height: 0.0,
+            traversal_kind: String::new(),
+            traversal_progress: 0.0,
+            traversal_duration: 0.0,
+            traversal_clip_rate: 1.0,
         }
     }
 }

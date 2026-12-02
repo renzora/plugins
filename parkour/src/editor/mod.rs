@@ -26,12 +26,17 @@
 //! ([`CollisionGizmoVisibility`]), so it appears and hides with collider
 //! wireframes instead of adding a switch of its own.
 
+mod recorder;
+
 use bevy::camera::visibility::RenderLayers;
 use bevy::gizmos::config::{GizmoConfig, GizmoConfigGroup, GizmoLineConfig};
 use bevy::prelude::*;
+use renzora::core::RenzoraShellExt;
+use renzora::ui::panel::RegisterPanelContent;
 use renzora::viewport_types::{CollisionGizmoVisibility, ViewportSettings};
 use renzora::{AppEditorExt, EditorSelection, InspectorEntry};
 
+use crate::debug::ParkourDebug;
 use crate::state::{ParkourMotion, ParkourState};
 use crate::{
     ParkourAnimations, ParkourBlocker, ParkourController, ParkourLadder, ParkourSwingAnchor,
@@ -61,9 +66,42 @@ pub(crate) fn register(app: &mut App) {
         },
     );
     app.add_systems(Update, draw_parkour_gizmos);
+
+    // The Parkour Recorder panel, under the editor's Debug panels.
+    app.register_inspector(debug_entry());
+    app.init_resource::<recorder::Replay>()
+        .insert_gizmo_config(recorder::ReplayGizmos, recorder::gizmo_config());
+    app.add_systems(Update, (recorder::first_scan, recorder::advance, recorder::draw).chain());
+    app.register_shell_panel(recorder::PANEL, "Parkour Recorder", "person-simple-run", "Debug");
+    app.register_panel_content(recorder::PANEL, false, recorder::build)
+        .systems(Update, (recorder::clicks, recorder::sync_timeline).chain());
 }
 
 // ── Inspector ────────────────────────────────────────────────────────────
+
+fn debug_entry() -> InspectorEntry {
+    InspectorEntry {
+        type_id: "parkour_debug",
+        display_name: "Parkour Debug",
+        icon: "bug",
+        category: "physics",
+        has_fn: |w, e| w.get::<ParkourDebug>(e).is_some(),
+        add_fn: Some(|w, e| {
+            w.entity_mut(e).insert(ParkourDebug::default());
+        }),
+        remove_fn: Some(|w, e| {
+            w.entity_mut(e).remove::<ParkourDebug>();
+        }),
+        is_enabled_fn: None,
+        set_enabled_fn: None,
+        fields: vec![
+            renzora::bool_field!("Draw", ParkourDebug, draw),
+            renzora::bool_field!("Record", ParkourDebug, record),
+            renzora::float_field!("Trail Seconds", ParkourDebug, trail_seconds, 0.1, 0.5, 30.0),
+            renzora::bool_field!("Paint Edges", ParkourDebug, paint_edges),
+        ],
+    }
+}
 
 fn controller_entry() -> InspectorEntry {
     InspectorEntry {
@@ -86,6 +124,8 @@ fn controller_entry() -> InspectorEntry {
             renzora::float_field!("Foot Offset", ParkourController, foot_offset, 0.01, -10.0, 10.0),
             renzora::float_field!("Walk Speed", ParkourController, walk_speed, 0.1, 0.0, 100.0),
             renzora::float_field!("Run Speed", ParkourController, run_speed, 0.1, 0.0, 100.0),
+            renzora::float_field!("Balance Width", ParkourController, balance_width, 0.05, 0.0, 5.0),
+            renzora::float_field!("Balance Speed", ParkourController, balance_speed, 0.05, 0.0, 20.0),
             renzora::float_field!("Acceleration", ParkourController, acceleration, 0.5, 0.0, 1000.0),
             renzora::float_field!("Air Control", ParkourController, air_control, 0.01, 0.0, 1.0),
             renzora::float_field!("Gravity", ParkourController, gravity, 0.1, -200.0, 0.0),
@@ -102,11 +142,17 @@ fn controller_entry() -> InspectorEntry {
             renzora::float_field!("Forward Reach", ParkourController, forward_reach, 0.01, 0.0, 10.0),
             renzora::float_field!("Vault Max Height", ParkourController, vault_max_height, 0.01, 0.0, 10.0),
             renzora::float_field!("Vault Max Depth", ParkourController, vault_max_depth, 0.01, 0.0, 10.0),
-            renzora::float_field!("Vault Duration", ParkourController, vault_duration, 0.01, 0.01, 10.0),
             renzora::float_field!("Mantle Max Height", ParkourController, mantle_max_height, 0.01, 0.0, 20.0),
             renzora::float_field!("Mantle Duration", ParkourController, mantle_duration, 0.01, 0.01, 10.0),
             renzora::bool_field!("Ledge Grab", ParkourController, ledge_grab),
             renzora::float_field!("Hang Shimmy Speed", ParkourController, hang_shimmy_speed, 0.01, 0.0, 20.0),
+            renzora::bool_field!("Climb Down", ParkourController, climb_down),
+            renzora::float_field!("Climb Down Max Speed", ParkourController, climb_down_max_speed, 0.05, 0.0, 20.0),
+            renzora::float_field!("Climb Down Min Drop", ParkourController, climb_down_min_drop, 0.05, 0.2, 20.0),
+            renzora::float_field!("Climb Down Duration", ParkourController, climb_down_duration, 0.01, 0.1, 5.0),
+            renzora::bool_field!("Edge Stop", ParkourController, edge_stop),
+            renzora::float_field!("Edge Stop Max Speed", ParkourController, edge_stop_max_speed, 0.05, 0.0, 20.0),
+            renzora::float_field!("Climb Down Delay", ParkourController, climb_down_delay, 0.01, 0.0, 5.0),
             renzora::float_field!("Climb Speed", ParkourController, climb_speed, 0.01, 0.0, 20.0),
             renzora::bool_field!("Wall Run", ParkourController, wall_run),
             renzora::float_field!("Wall Run Speed", ParkourController, wall_run_speed, 0.1, 0.0, 100.0),
@@ -114,6 +160,9 @@ fn controller_entry() -> InspectorEntry {
             renzora::float_field!("Wall Run Gravity", ParkourController, wall_run_gravity, 0.1, -200.0, 0.0),
             renzora::float_field!("Wall Jump Up", ParkourController, wall_jump_up, 0.1, 0.0, 100.0),
             renzora::float_field!("Wall Jump Away", ParkourController, wall_jump_away, 0.1, 0.0, 100.0),
+            renzora::bool_field!("Wall Climb", ParkourController, wall_climb),
+            renzora::float_field!("Wall Climb Speed", ParkourController, wall_climb_speed, 0.1, 0.0, 30.0),
+            renzora::float_field!("Wall Climb Duration", ParkourController, wall_climb_duration, 0.01, 0.05, 3.0),
             renzora::bool_field!("Swing", ParkourController, swing),
             renzora::float_field!("Swing Release Boost", ParkourController, swing_release_boost, 0.1, 0.0, 100.0),
         ],
@@ -142,12 +191,24 @@ fn animations_entry() -> InspectorEntry {
             renzora::string_field!("Jump", ParkourAnimations, jump),
             renzora::string_field!("Fall", ParkourAnimations, fall),
             renzora::string_field!("Vault", ParkourAnimations, vault),
+            renzora::string_field!("Vault Mirror", ParkourAnimations, vault_mirror),
+            renzora::string_field!("Step Up", ParkourAnimations, step_up),
+            renzora::string_field!("Climb Low", ParkourAnimations, climb_low),
+            renzora::string_field!("Climb High", ParkourAnimations, climb_high),
             renzora::string_field!("Mantle", ParkourAnimations, mantle),
+            renzora::string_field!("Climb Down", ParkourAnimations, climb_down),
+            renzora::float_field!("Climb Down From", ParkourAnimations, climb_down_from, 0.01, 0.0, 30.0),
+            renzora::float_field!("Climb Down To", ParkourAnimations, climb_down_to, 0.01, 0.0, 30.0),
             renzora::string_field!("Hang", ParkourAnimations, hang),
             renzora::string_field!("Shimmy", ParkourAnimations, shimmy),
             renzora::string_field!("Climb", ParkourAnimations, climb),
             renzora::string_field!("Wall Run", ParkourAnimations, wall_run),
+            renzora::string_field!("Wall Climb", ParkourAnimations, wall_climb),
             renzora::string_field!("Swing", ParkourAnimations, swing),
+            renzora::string_field!("Left Hand Bone", ParkourAnimations, left_hand),
+            renzora::string_field!("Right Hand Bone", ParkourAnimations, right_hand),
+            renzora::string_field!("Left Foot Bone", ParkourAnimations, left_foot),
+            renzora::string_field!("Right Foot Bone", ParkourAnimations, right_foot),
             renzora::float_field!("Blend", ParkourAnimations, blend, 0.01, 0.0, 5.0),
         ],
     }
@@ -317,7 +378,9 @@ fn draw_capsule(gizmos: &mut Gizmos<ParkourGizmos>, center: Vec3, radius: f32, h
 /// when the complaint is that the character sits wrong.
 fn draw_parkour_gizmos(
     mut gizmos: Gizmos<ParkourGizmos>,
-    selection: Res<EditorSelection>,
+    // Optional: the Play game process loads this half too (it is a library
+    // beside the editor), and has no editor selection or viewport settings.
+    selection: Option<Res<EditorSelection>>,
     settings: Option<Res<ViewportSettings>>,
     characters: Query<(
         Entity,
@@ -331,9 +394,10 @@ fn draw_parkour_gizmos(
     // The ladder the probe found, resolved to something drawable.
     ladders: Query<&GlobalTransform, With<ParkourLadder>>,
 ) {
-    let visibility = settings
-        .map(|s| s.collision_gizmo_visibility)
-        .unwrap_or_default();
+    let (Some(selection), Some(settings)) = (selection, settings) else {
+        return;
+    };
+    let visibility = settings.collision_gizmo_visibility;
     if visibility == CollisionGizmoVisibility::Off {
         return;
     }
@@ -352,7 +416,7 @@ fn draw_parkour_gizmos(
             ParkourState::Hanging | ParkourState::ClimbingLadder | ParkourState::Swinging => {
                 COLOR_HELD
             }
-            ParkourState::WallRunning => COLOR_WALL,
+            ParkourState::WallRunning | ParkourState::WallClimbing => COLOR_WALL,
         };
 
         // Deliberately upright and unscaled, matching the sweep: the controller
@@ -399,7 +463,7 @@ fn draw_parkour_gizmos(
 
         // The direction everything ahead is probed along, at the height the
         // low obstacle ray is actually cast from.
-        let knee = foot + Vec3::Y * (controller.step_height + 0.05);
+        let knee = foot + Vec3::Y * (controller.step_height * 0.75);
         let reach = controller.radius + controller.forward_reach;
         gizmos.line(
             knee,
@@ -560,12 +624,12 @@ fn draw_parkour_gizmos(
         // The arc a traversal is following, sampled along its curve: the only
         // way to tell a mantle aiming short from one aiming through the wall.
         if let Some(t) = motion.traversal {
+            // Sampled through the traversal itself, so a clip path and the
+            // fallback arc are both drawn as what the character will follow.
             const STEPS: usize = 16;
-            let mut previous = t.start;
+            let mut previous = t.position_at(0.0);
             for i in 1..=STEPS {
-                let f = i as f32 / STEPS as f32;
-                let inv = 1.0 - f;
-                let point = t.start * (inv * inv) + t.apex * (2.0 * inv * f) + t.end * (f * f);
+                let point = t.position_at(i as f32 / STEPS as f32);
                 gizmos.line(previous, point, COLOR_TRAVERSAL);
                 previous = point;
             }

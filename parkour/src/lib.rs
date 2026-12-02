@@ -43,7 +43,10 @@
 //! put. Use Play or Simulate to see it move.
 
 pub mod anim;
+pub mod clips;
+pub mod debug;
 pub mod drive;
+pub mod paint;
 pub mod probe;
 pub mod read_state;
 pub mod script_extension;
@@ -112,6 +115,13 @@ pub struct ParkourController {
     pub jump_buffer_time: f32,
     /// Turn the character to face where it is moving.
     pub face_movement: bool,
+    /// Footing narrower than this across the direction of travel (a beam, a
+    /// post top, a small block), in metres, slows the character to
+    /// `balance_speed`. Set it to `0` to never slow down.
+    pub balance_width: f32,
+    /// Fastest the character moves on narrow footing, in m/s, whether
+    /// walking or running.
+    pub balance_speed: f32,
     /// Turn rate, as a fraction of the remaining angle per second.
     pub turn_speed: f32,
     /// Degrees to rotate the *model* by, on top of the direction the character
@@ -137,6 +147,8 @@ pub struct ParkourController {
     /// How far past the lip the ground must drop away for the obstacle to
     /// count as a rail to vault rather than a platform to climb.
     pub vault_max_depth: f32,
+    /// No longer read: a vault now lasts as long as its clip, sped up or
+    /// slowed by how fast it was entered. Kept so scenes saved with it load.
     pub vault_duration: f32,
     /// Tallest ledge that can be climbed *onto*, in metres.
     pub mantle_max_height: f32,
@@ -147,6 +159,27 @@ pub struct ParkourController {
     pub ledge_grab: bool,
     /// Sideways speed while hanging, in m/s.
     pub hang_shimmy_speed: f32,
+    /// Walking slowly off an edge with a drop below it climbs down into a
+    /// hang from it instead of stepping off. Running off still jumps clear,
+    /// and pressing action at an edge climbs down at any speed.
+    pub climb_down: bool,
+    /// Fastest ground speed that climbs down on its own, in m/s.
+    pub climb_down_max_speed: f32,
+    /// Shortest drop below an edge worth climbing down, in metres. Anything
+    /// shallower is walked off.
+    pub climb_down_min_drop: f32,
+    /// How long lowering into the hang takes, in seconds.
+    pub climb_down_duration: f32,
+    /// Walking into a drop stops at the edge instead of stepping off it;
+    /// jumping from there carries on at the walk's speed, and holding the
+    /// stick toward the drop for `climb_down_delay` climbs down into a hang.
+    /// Off, a slow walk climbs down at once, as it used to.
+    pub edge_stop: bool,
+    /// Fastest the stick can ask for and still be stopped at an edge, in m/s.
+    /// Anything faster (a run) goes over and jumps clear.
+    pub edge_stop_max_speed: f32,
+    /// Seconds held at an edge, pushing toward the drop, before climbing down.
+    pub climb_down_delay: f32,
 
     // ── Ladders ──────────────────────────────────────────────────────────
     /// Climb speed, in m/s. Scaled per-ladder by [`ParkourLadder`].
@@ -165,6 +198,15 @@ pub struct ParkourController {
     pub wall_jump_up: f32,
     /// Speed away from the wall on a wall jump, in m/s.
     pub wall_jump_away: f32,
+    /// Jumping at a wall while moving into it runs a few steps up it, to
+    /// reach a ledge a standing jump cannot. Off makes that a wall jump, as
+    /// it was before.
+    pub wall_climb: bool,
+    /// Upward speed at the start of a run up a wall, in m/s. It falls to
+    /// nothing over `wall_climb_duration`, so the height gained is about
+    /// half of speed times duration (1.6 m at the defaults).
+    pub wall_climb_speed: f32,
+    pub wall_climb_duration: f32,
 
     // ── Swings ───────────────────────────────────────────────────────────
     /// Enables grabbing [`ParkourSwingAnchor`]s.
@@ -192,6 +234,8 @@ impl Default for ParkourController {
             coyote_time: 0.12,
             jump_buffer_time: 0.15,
             face_movement: true,
+            balance_width: 0.9,
+            balance_speed: 1.4,
             turn_speed: 12.0,
             facing_offset: 0.0,
             auto_traverse: true,
@@ -203,6 +247,13 @@ impl Default for ParkourController {
             mantle_duration: 0.7,
             ledge_grab: true,
             hang_shimmy_speed: 1.3,
+            climb_down: true,
+            climb_down_max_speed: 2.5,
+            climb_down_min_drop: 1.2,
+            climb_down_duration: 0.85,
+            edge_stop: true,
+            edge_stop_max_speed: 3.0,
+            climb_down_delay: 0.4,
             climb_speed: 2.2,
             wall_run: true,
             wall_run_speed: 6.5,
@@ -210,6 +261,9 @@ impl Default for ParkourController {
             wall_run_gravity: -3.0,
             wall_jump_up: 6.0,
             wall_jump_away: 5.0,
+            wall_climb: true,
+            wall_climb_speed: 7.0,
+            wall_climb_duration: 0.45,
             swing: true,
             swing_release_boost: 2.0,
         }
@@ -233,14 +287,49 @@ pub struct ParkourAnimations {
     /// jumping, and gets `fall` instead.
     pub jump: String,
     pub fall: String,
+    /// The vault over a rail. Played at whatever rate makes it end with the
+    /// move, so a walk-in climbs over slowly and a sprint vaults fast. The
+    /// move follows SafetyVault's root path (see `clips`), so a different
+    /// clip should keep its hands about 1 m ahead on a waist-high rail.
     pub vault: String,
+    /// `vault` mirrored, planting the left hand. When set, vaults alternate
+    /// between the two; empty keeps every vault right-handed.
+    pub vault_mirror: String,
+    /// Onto something about knee high, from standing.
+    pub step_up: String,
+    /// Onto a ledge about waist high, from standing.
+    pub climb_low: String,
+    /// Onto a ledge about head high, from standing.
+    pub climb_high: String,
+    /// A climb that does not start standing: up from a hang, off the top of
+    /// a ladder, or a ledge caught in mid-air.
     pub mantle: String,
+    /// Lowering off an edge into a hang. Played backwards, from
+    /// `climb_down_from` back to `climb_down_to` seconds into the clip, which
+    /// suits a climb-up clip run in reverse: from standing on top back down to
+    /// its hands-on-the-lip moment. Empty leaves the climb down unanimated.
+    pub climb_down: String,
+    pub climb_down_from: f32,
+    pub climb_down_to: f32,
     pub hang: String,
     /// Played instead of `hang` while shimmying sideways.
     pub shimmy: String,
     pub climb: String,
     pub wall_run: String,
+    /// Running up the wall ahead toward a ledge.
+    pub wall_climb: String,
     pub swing: String,
+    /// The hand bones planted on obstacles during a vault or climb, by name.
+    /// While a hand is down it is pinned to the obstacle's top with two-bone
+    /// IK; the controller gives the bone a Two Bone Ik itself the first time.
+    /// Empty, or a name no bone has, leaves that hand to the animation.
+    pub left_hand: String,
+    pub right_hand: String,
+    /// The foot bones, planted on the wall by IK while hanging against one
+    /// and through the first half of a pull-up from it, the way a climber
+    /// braces and pushes. Same rules as the hands.
+    pub left_foot: String,
+    pub right_foot: String,
     /// Crossfade duration between clips, in seconds.
     pub blend: f32,
 }
@@ -256,13 +345,31 @@ impl Default for ParkourAnimations {
             run: "run".into(),
             jump: "jump".into(),
             fall: "fall".into(),
-            vault: "vault".into(),
+            // The traversals default to the Universal Animation Library 2
+            // names, the clips whose root paths the moves follow.
+            vault: "SafetyVault".into(),
+            vault_mirror: String::new(),
+            step_up: "StepUp".into(),
+            climb_low: "ClimbUp_1m".into(),
+            climb_high: "ClimbUp_2m".into(),
             mantle: "mantle".into(),
+            // ClimbUp_2m backwards, from standing on top (its end) to where
+            // both hands are on the lip (0.45 s in), which is the hang pose.
+            climb_down: "ClimbUp_2m".into(),
+            climb_down_from: 1.3,
+            climb_down_to: 0.45,
             hang: "hang".into(),
             shimmy: "shimmy".into(),
             climb: "climb".into(),
             wall_run: "wall_run".into(),
+            wall_climb: "wall_climb".into(),
             swing: "swing".into(),
+            // The Unreal-style mannequin names, which the Universal Animation
+            // Library rig uses.
+            left_hand: "hand_l".into(),
+            right_hand: "hand_r".into(),
+            left_foot: "foot_l".into(),
+            right_foot: "foot_r".into(),
             blend: 0.15,
         }
     }
@@ -378,9 +485,24 @@ pub enum ParkourEventKind {
     LadderDismount,
     WallRunStart,
     WallRunEnd,
+    /// Started running up the wall ahead.
+    WallClimbStart,
+    /// The run up the wall ran out without reaching a ledge.
+    WallClimbEnd,
     WallJump,
     SwingGrab,
     SwingRelease,
+    /// Started lowering off an edge. It ends in a hang, with a `Grab`.
+    ClimbDown,
+    /// From a hang, reached up or dropped down to another hold on the same
+    /// wall. It ends in a hang, with a `Grab`.
+    Hop,
+    /// Went round a corner while moving along a ledge. Ends in a hang, with
+    /// a `Grab`.
+    Corner,
+    /// Leapt off the end of a ledge across a gap to the next one. Ends in a
+    /// hang, with a `Grab`.
+    Leap,
 }
 
 impl ParkourEventKind {
@@ -390,6 +512,10 @@ impl ParkourEventKind {
         match self {
             Self::Jump => "jump",
             Self::Land => "land",
+            Self::ClimbDown => "climb_down",
+            Self::Hop => "hop",
+            Self::Corner => "corner",
+            Self::Leap => "leap",
             Self::VaultStart => "vault_start",
             Self::VaultEnd => "vault_end",
             Self::MantleStart => "mantle_start",
@@ -400,6 +526,8 @@ impl ParkourEventKind {
             Self::LadderDismount => "ladder_dismount",
             Self::WallRunStart => "wall_run_start",
             Self::WallRunEnd => "wall_run_end",
+            Self::WallClimbStart => "wall_climb_start",
+            Self::WallClimbEnd => "wall_climb_end",
             Self::WallJump => "wall_jump",
             Self::SwingGrab => "swing_grab",
             Self::SwingRelease => "swing_release",
@@ -510,11 +638,16 @@ impl Plugin for ParkourPlugin {
             .register_type::<ParkourAnimations>()
             .register_type::<ParkourLadder>()
             .register_type::<ParkourSwingAnchor>()
-            .register_type::<ParkourBlocker>();
+            .register_type::<ParkourBlocker>()
+            .register_type::<debug::ParkourDebug>();
+        app.init_resource::<debug::ParkourRecordings>()
+            .insert_gizmo_config(debug::ParkourDebugGizmos, debug::gizmo_config())
+            .insert_gizmo_config(debug::ParkourEdgeGizmos, debug::edge_gizmo_config());
 
         // Chained: the drive system queries the scratch components `init` adds
         // and the sweep capsule it rebuilds, and the animation driver reads the
-        // state the drive system just settled on.
+        // state the drive system just settled on. The debug drawing and the
+        // recorder read the frame as it finally settled, so they come last.
         app.add_systems(
             Update,
             (
@@ -522,10 +655,17 @@ impl Plugin for ParkourPlugin {
                 read_state::auto_init_read_state,
                 drive::drive_parkour,
                 anim::drive_parkour_animation,
+                anim::pin_planted_hands,
+                debug::add_trails,
+                debug::draw_debug,
+                debug::record_frames,
             )
                 .chain()
                 .run_if(simulation_running),
         );
+        // Outside the gate, so Stop (which ends the simulation) still closes
+        // the files of characters the scene restore removed.
+        app.add_systems(Update, debug::close_finished);
 
         app.add_observer(handle_parkour_script_actions);
 
