@@ -349,13 +349,16 @@ fn queue_sprites(
 
         let pipeline = pipelines.specialize(&pipeline_cache, &pipeline, view_key);
 
+        // Sprites this view sees. Bevy 0.20 draws a sprite as a `Mesh2d`, so it
+        // is listed under that visibility class rather than `Sprite`. Asking
+        // only for `Sprite` found none, the stencil stayed empty, and with it
+        // z-sorting (every shadow fell on every sprite) and normal maps.
         view_entities.clear();
-        if let Some(visible_entities) = visible_entities.get::<Sprite>() {
-            view_entities.extend(
-                visible_entities
-                    .iter_visible()
-                    .map(|(_, e)| e.index_u32() as usize),
-            );
+        for class in [visible_entities.get::<Sprite>(), visible_entities.get::<Mesh2d>()]
+            .into_iter()
+            .flatten()
+        {
+            view_entities.extend(class.iter_visible().map(|(_, e)| e.index_u32() as usize));
         }
 
         phase.items.reserve(extracted_sprites.sprites.len());

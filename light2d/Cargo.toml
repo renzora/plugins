@@ -10,7 +10,9 @@
 [package]
 name = "light2d"
 version = "0.1.0"
-edition = "2024"
+# The editor compiles every plugin as 2021 whatever this says, so the code
+# avoids 2024-only syntax (let chains).
+edition = "2021"
 description = "2D lights and shadows: point lights, occluders, soft shadows, z-sorted occlusion, normal maps and light banding."
 license = "MIT OR Apache-2.0"
 

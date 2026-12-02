@@ -24,7 +24,7 @@ use crate::{
         ExtractedCombinedLightmaps, ExtractedWorldData, FireflyConfig,
     },
     lights::{ExtractedPointLight, LightHeight, PointLight2d},
-    occluders::ExtractedOccluder,
+    occluders::{ExtractedOccluder, Occluder2dEnabled},
     phases::SpritePhase,
     pipelines::SpecializedApplicationPipeline,
     prelude::Occluder2d,
@@ -345,6 +345,7 @@ fn extract_occluders(
             &VisibilityTimer,
             &Changes,
             &RenderLayers,
+            Ref<Occluder2dEnabled>,
         )>,
     >,
 ) {
@@ -359,8 +360,19 @@ fn extract_occluders(
         visibility_timer,
         changes,
         render_layers,
+        enabled,
     ) in &occluders
     {
+        // Switched off: out of the lightmap now. Waiting for it to go invisible
+        // never happened, because Bevy's own visibility pass keeps marking it
+        // visible whatever `mark_visible_occluders` decides, so a disabled
+        // occluder went on casting its shadow.
+        if !enabled.0 {
+            if enabled.is_changed() {
+                commands.entity(entity).insert(NotVisible);
+            }
+            continue;
+        }
         if !visibility.get() {
             if visibility_timer.0.just_finished() {
                 commands.entity(entity).insert(NotVisible);

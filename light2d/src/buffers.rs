@@ -80,11 +80,11 @@ fn on_light_removed(
     mut lights: Query<&mut LightIndex>,
     mut light_manager: ResMut<BufferManager<UniformPointLight>>,
 ) {
-    if let Ok(mut index) = lights.get_mut(trigger.entity)
-        && let Some(old_index) = index.0
-    {
-        light_manager.free_index(old_index);
-        index.0 = None;
+    if let Ok(mut index) = lights.get_mut(trigger.entity) {
+        if let Some(old_index) = index.0 {
+            light_manager.free_index(old_index);
+            index.0 = None;
+        }
     }
 }
 
@@ -375,11 +375,10 @@ impl<T: ShaderType + WriteInto + Default + NoUninit> BufferManager<T> {
         device: &RenderDevice,
         queue: &RenderQueue,
     ) -> BufferIndex {
-        if !changed
-            && let Some(index) = index
-            && index.generation == self.current_generation
-        {
-            return index;
+        if let (false, Some(index)) = (changed, index) {
+            if index.generation == self.current_generation {
+                return index;
+            }
         }
 
         let index = match index {
@@ -724,11 +723,10 @@ impl VertexBuffer {
         queue: &RenderQueue,
         changed: bool,
     ) -> BufferIndex {
-        if !changed
-            && let Some(index) = index
-            && index.generation == self.current_generation
-        {
-            return index;
+        if let (false, Some(index)) = (changed, index) {
+            if index.generation == self.current_generation {
+                return index;
+            }
         }
 
         let index = match index {
