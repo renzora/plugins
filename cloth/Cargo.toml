@@ -9,10 +9,9 @@
 
 [package]
 name = "cloth"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-description = "Verlet cloth simulation for flags, capes and banners, pinned to entities and blown by the world wind."
-license = "MIT"
+description = "Cloth for flags, banners, curtains and capes: pinned to its entity, colliding with the scene through the physics API and blown by the world wind."
 
 [lib]
 crate-type = ["dylib"]
@@ -22,13 +21,13 @@ bevy = { git = "https://github.com/renzora/engine", tag = "r1-alpha8-nightly-23n
 renzora = { git = "https://github.com/renzora/engine", tag = "r1-alpha8-nightly-23nov26", package = "renzora_sdk" }
 
 # No third-party dependencies, so cargo is never invoked and the build is one
-# `rustc`. The cloth engine is bevy_silk carried as source (see src/lib.rs);
-# its one dependency, thiserror, was replaced by a hand-written `Display`.
+# `rustc`. Collision goes through `renzora::physics`, wind through
+# `renzora::WindState`.
 
 # Marketplace listing (`renzora publish`). Cargo ignores this section.
 [package.metadata.renzora]
 marketplace_id = "cloth"
 category = "plugins"
-tags = ["physics", "cloth", "simulation", "animation"]
+tags = ["physics", "cloth", "simulation", "wind"]
 price_credits = 0
 min_engine_version = "r1-alpha8"

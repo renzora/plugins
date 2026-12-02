@@ -1,13 +1,17 @@
 # Cloth
 
-Verlet cloth for flags, capes, banners and curtains. Any indexed mesh becomes cloth: its vertices are simulated as points joined by sticks, and the result is written back into the mesh every frame.
+Flags, banners, curtains and capes that hang from an entity, collide with the scene and blow in the world wind.
 
-**Add it:** put a `ClothBuilder` on an entity with a mesh and pin some of its vertices, by id, by vertex colour or by position. An unpinned cloth has nothing holding it up and falls away. Pins can follow another entity (a flagpole, a character's shoulder bone) through a `VertexAnchor`.
+**Add it:** Add Component → Cloth, on any entity. A sheet of cloth appears hanging from the entity's origin: its top edge runs along the entity's local X, centred on it, and it hangs down -Y. Turn the entity to face the cloth another way. Move it, or parent it to something (a flagpole, a character's back bone), and the pinned points go with it. Put any material on it; both sides are real faces, so a material that culls back faces still shows from behind.
 
-**Wind:** cloth follows the world wind from the World Environment, so it moves with the grass and the trees around it. Extra wind forces pushed onto the `Winds` resource add on top.
+**Shape:** **Width** and **Height** in metres, and **Detail** in points per metre (more folds finer and costs more). **Pin** chooses what holds still: the top edge (banner, curtain, cape), the left edge (a flag on a pole), the top corners (a sheet on a line), all four corners (an awning), or nothing (it falls and settles).
 
-**Editing:** the simulation only runs while the game does. In the editor a cloth holds its rest shape, the same way physics bodies hold still.
+**Feel:** **Stiffness** resists stretching, **Bend** resists folding (low for silk, high for canvas), **Weight** scales gravity, **Damping** calms it, **Iterations** trades cost for a firmer shape.
+
+**Wind:** the cloth follows the World Environment's wind, the same wind the grass, trees and clouds move with. It pushes hardest where the cloth faces it squarely, so a flag flutters rather than being shoved sideways. **Wind** scales how much it responds.
+
+**Collision:** through the physics API, on whatever backend the project uses. The cloth keeps **Thickness** away from spheres, capsules, boxes, cylinders and terrain, so a cape drapes over the character's capsule and a dropped sheet lands on the ground. Mesh colliders are not collided with. **Collides With** is a collision layer mask.
+
+**Editing:** the cloth holds its rest shape while editing and simulates in Play (and Simulate). Changing its size, detail or pinning rebuilds it; every other setting applies live.
 
 **Scope:** Runtime (editor viewport and shipped game).
-
-The simulation is [bevy_silk](https://github.com/ManevilleF/bevy_silk) by Felix de Maneville (MIT), carried as source.
