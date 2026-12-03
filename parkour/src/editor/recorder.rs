@@ -79,6 +79,9 @@ pub struct Replay {
     pub ghost: bool,
     pub path: bool,
     pub probes: bool,
+    /// Bumped whenever `frames` is replaced, so the path, which is built
+    /// once per run rather than drawn every frame, knows to build again.
+    pub revision: u64,
 }
 
 impl Default for Replay {
@@ -97,6 +100,7 @@ impl Default for Replay {
             ghost: true,
             path: true,
             probes: true,
+            revision: 0,
         }
     }
 }
@@ -135,9 +139,11 @@ impl Replay {
     fn load(&mut self, index: usize) {
         self.index = index;
         self.frames.clear();
+        self.revision += 1;
         self.error = None;
         self.time = 0.0;
         self.playing = false;
+        self.name.clear();
         let Some(path) = self.files.get(index) else { return };
         let text = match std::fs::read_to_string(path) {
             Ok(t) => t,
@@ -495,9 +501,10 @@ pub(crate) fn clicks(
             Act::Refresh => {
                 if let Some(project) = project.as_deref() {
                     replay.refresh(&project.path);
-                    if !replay.files.is_empty() {
-                        replay.load(0);
-                    }
+                    // Loaded even when the folder is now empty: that clears
+                    // the old run, whose file may have just been deleted,
+                    // instead of leaving its path drawn with nothing listed.
+                    replay.load(0);
                 }
             }
             Act::PrevFile => {
@@ -590,21 +597,62 @@ pub fn gizmo_config() -> GizmoConfig {
     }
 }
 
-/// The path, coloured by state; the ghost on the playhead's frame; events.
-pub(crate) fn draw(mut gizmos: Gizmos<ReplayGizmos>, replay: Res<Replay>) {
-    if replay.frames.is_empty() {
+/// The entity drawing the path, and the run and Path toggle it was built for.
+#[derive(Default)]
+pub(crate) struct PathGizmo {
+    entity: Option<Entity>,
+    built: Option<(u64, bool)>,
+}
+
+/// The path, coloured by state, with a marker at each event.
+///
+/// Built once per loaded run as a retained gizmo rather than drawn each frame:
+/// the path never changes while a run is loaded, and a long run is thousands
+/// of segments. Drawn immediately, it cost 4.5 ms a frame in an idle editor,
+/// 3 ms to add the lines and 1.5 ms more for Bevy to upload them again.
+///
+/// The entity is unnamed so a scene save, which writes only named entities,
+/// never picks it up.
+pub(crate) fn build_path(
+    mut commands: Commands,
+    replay: Res<Replay>,
+    mut assets: ResMut<Assets<GizmoAsset>>,
+    mut state: Local<PathGizmo>,
+) {
+    let want = (replay.revision, replay.path);
+    if state.built == Some(want) {
         return;
     }
-    let lift = Vec3::Y * 0.03;
-    if replay.path {
-        for pair in replay.frames.windows(2) {
-            gizmos.line(pair[0].p + lift, pair[1].p + lift, state_color(&pair[1].state));
-        }
-        for f in replay.frames.iter().filter(|f| f.event.is_some()) {
-            gizmos.line(f.p, f.p + Vec3::Y * 0.4, Color::WHITE);
-            gizmos.sphere(Isometry3d::from_translation(f.p + Vec3::Y * 0.4), 0.05, Color::WHITE);
-        }
+    state.built = Some(want);
+    if let Some(old) = state.entity.take() {
+        commands.entity(old).try_despawn();
     }
+    if !replay.path || replay.frames.is_empty() {
+        return;
+    }
+    let mut path = GizmoAsset::new();
+    let lift = Vec3::Y * 0.03;
+    for pair in replay.frames.windows(2) {
+        path.line(pair[0].p + lift, pair[1].p + lift, state_color(&pair[1].state));
+    }
+    for f in replay.frames.iter().filter(|f| f.event.is_some()) {
+        path.line(f.p, f.p + Vec3::Y * 0.4, Color::WHITE);
+        path.sphere(Isometry3d::from_translation(f.p + Vec3::Y * 0.4), 0.05, Color::WHITE);
+    }
+    let config = gizmo_config();
+    let entity = commands
+        .spawn((
+            Gizmo { handle: assets.add(path), line_config: config.line.clone(), depth_bias: config.depth_bias },
+            config.render_layers.clone(),
+        ))
+        .id();
+    state.entity = Some(entity);
+}
+
+/// The ghost on the playhead's frame and what the controller saw there. Small
+/// and moving with the playhead, so drawn each frame; the path is
+/// [`build_path`]'s.
+pub(crate) fn draw(mut gizmos: Gizmos<ReplayGizmos>, replay: Res<Replay>) {
     let Some(f) = replay.current() else { return };
     if replay.ghost {
         let color = state_color(&f.state);

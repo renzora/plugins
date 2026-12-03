@@ -71,7 +71,19 @@ pub(crate) fn register(app: &mut App) {
     app.register_inspector(debug_entry());
     app.init_resource::<recorder::Replay>()
         .insert_gizmo_config(recorder::ReplayGizmos, recorder::gizmo_config());
-    app.add_systems(Update, (recorder::first_scan, recorder::advance, recorder::draw).chain());
+    app.add_systems(
+        Update,
+        (
+            recorder::first_scan,
+            recorder::advance,
+            // The run changes only when one is loaded or Path is toggled, both
+            // writes to `Replay`; it also changes every frame a replay plays,
+            // which the system's own check turns away.
+            recorder::build_path.run_if(resource_changed::<recorder::Replay>),
+            recorder::draw,
+        )
+            .chain(),
+    );
     app.register_shell_panel(recorder::PANEL, "Parkour Recorder", "person-simple-run", "Debug");
     app.register_panel_content(recorder::PANEL, false, recorder::build)
         .systems(Update, (recorder::clicks, recorder::sync_timeline).chain());
