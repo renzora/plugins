@@ -154,14 +154,17 @@ impl Plugin for RagdollPlugin {
             // back before the step, recorded after it, mixed with the clip
             // after the animation player.
             .add_systems(First, blend::restore_physics_pose)
+            // Bevy applies clips in its own `AnimationApply` schedule, between
+            // Update and PostUpdate (the physics step, in FixedPostUpdate, is
+            // already done by then): the capture goes in it ahead of the clip,
+            // and the blend in PostUpdate, which runs after every clip.
+            .add_systems(
+                bevy::animation::AnimationApply,
+                blend::capture_physics_pose.before(bevy::animation::AnimationApplySystems::Apply),
+            )
             .add_systems(
                 PostUpdate,
-                (
-                    blend::capture_physics_pose.before(bevy::app::AnimationSystems),
-                    blend::blend_ragdoll_pose
-                        .after(bevy::app::AnimationSystems)
-                        .before(bevy::transform::TransformSystems::Propagate),
-                ),
+                blend::blend_ragdoll_pose.before(bevy::transform::TransformSystems::Propagate),
             )
             .add_observer(toggle::handle_ragdoll_script_actions);
 
