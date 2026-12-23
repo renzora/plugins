@@ -1,0 +1,43 @@
+# Native plugin, shipped as source: the Renzora editor compiles it against the
+# engine it is installed in, not against wherever the `bevy` and `renzora`
+# entries below point. They exist for rust-analyzer and Bevy's derive macros.
+# Never run `cargo build` here: it would build a second Bevy.
+#
+# The modules that do the work (model, compose, ffmpeg, render, audio, export,
+# titles) know nothing of Bevy and have tests that run outside the engine; see
+# README.md.
+[workspace]
+
+[package]
+name = "video_editor"
+version = "0.1.0"
+edition = "2021"
+description = "A multi-track video editor inside Renzora: cut, layer, grade, animate and title your footage, then export it as MP4, WebM, ProRes or GIF."
+
+[lib]
+crate-type = ["dylib"]
+
+[dependencies]
+bevy = { git = "https://github.com/renzora/engine", tag = "r1-alpha8-nightly-23nov26" }
+renzora = { git = "https://github.com/renzora/engine", tag = "r1-alpha8-nightly-23nov26", package = "renzora_sdk", features = ["editor", "ui"] }
+# Draws titles. Not FFmpeg's own text filter: several common FFmpeg builds
+# leave it out, and starting a process per keystroke is slow.
+ab_glyph = { version = "0.2" }
+# The import dialog.
+rfd = { version = "0.15" }
+
+# Decoding and encoding are done by an `ffmpeg` on the machine rather than a
+# linked codec, for the reasons the Recorder plugin gives: every pure-Rust
+# option either compiles a C codec at install time or writes files most players
+# refuse.
+
+# Marketplace listing (`renzora publish`). Cargo ignores this section.
+# At most five tags: publish rejects a sixth.
+[package.metadata.renzora]
+marketplace_id = "video_editor"
+category = "plugins"
+name = "Video Editor"
+thumbnail = "thumbnail.webp"
+tags = ["editor", "video", "timeline", "tools", "export"]
+price_credits = 0
+min_engine_version = "r1-alpha8"

@@ -1,0 +1,13 @@
+# Runs the plugin's Bevy-free modules' tests outside the engine:
+#   cargo test --release --manifest-path tests/harness/Cargo.toml
+# The tests in src/real_files.rs make small videos with FFmpeg and cut them.
+[workspace]
+
+[package]
+name = "video_editor_tests"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+renzora = { path = "renzora" }
+ab_glyph = "0.2"

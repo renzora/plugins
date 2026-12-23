@@ -1,0 +1,9 @@
+# Stands in for the engine's contract crate, as far as the tested modules use it.
+[package]
+name = "renzora"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
