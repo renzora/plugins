@@ -9,7 +9,7 @@
 
 [package]
 name = "parkour"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Traversal character controller: vaulting, mantling, ledge hang and shimmy, ladders, wall runs, wall jumps and rope swings, driven from scripts."
 

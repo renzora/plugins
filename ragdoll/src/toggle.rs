@@ -186,8 +186,12 @@ const GROUND_SEARCH: f32 = 20.0;
 /// the body does not move at all; it is the pose the get-up blends toward
 /// (the animation, or the pose from before the fall) that now stands where
 /// the body lies.
-pub fn get_up_where_fallen(world: &mut World) {
-    let roots: Vec<Entity> = world.query_filtered::<Entity, With<GetUpHere>>().iter(world).collect();
+///
+/// The query is a parameter, not `world.query_filtered`: this runs every
+/// frame and almost always finds nothing, and a query built inside it is
+/// matched against every archetype each time.
+pub fn get_up_where_fallen(world: &mut World, getting_up: &mut QueryState<Entity, With<GetUpHere>>) {
+    let roots: Vec<Entity> = getting_up.iter(world).collect();
     for root in roots {
         world.entity_mut(root).remove::<GetUpHere>();
 

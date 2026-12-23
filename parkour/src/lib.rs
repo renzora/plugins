@@ -53,7 +53,7 @@ pub mod script_extension;
 pub mod state;
 
 use bevy::prelude::*;
-use renzora::physics::ResolvedShape;
+use renzora::physics::{PhysicsSettings, ResolvedShape};
 use renzora::PlayModeState;
 
 pub use read_state::ParkourReadState;
@@ -536,10 +536,15 @@ impl ParkourEventKind {
 }
 
 /// Run condition: the simulation is live (Play or Simulate), or there is no
-/// editor to ask. Deliberately not `!is_editing()` — that would keep the
+/// editor to ask. Deliberately not `!is_editing()`, which would keep the
 /// controller running while the game is paused.
-fn simulation_running(play_mode: Option<Res<PlayModeState>>) -> bool {
-    play_mode.is_none_or(|pm| pm.is_scripts_running())
+///
+/// Also waits while physics does ([`PhysicsSettings::is_running`]): the
+/// controller sweeps its own capsule and applies its own gravity, so while a
+/// level that just loaded is still building its collider it would otherwise
+/// fall through ground that is not there yet.
+fn simulation_running(play_mode: Option<Res<PlayModeState>>, physics: Option<Res<PhysicsSettings>>) -> bool {
+    play_mode.is_none_or(|pm| pm.is_scripts_running()) && physics.is_none_or(|p| p.is_running())
 }
 
 /// Give a new controller its runtime scratch, and keep the sweep capsule in
