@@ -127,7 +127,7 @@ pub fn spawn(state: Arc<ServerState>, tx: Sender<Incoming>) {
                     .spawn(move || {
                         state.connected.fetch_add(1, Ordering::Relaxed);
                         let why = read_frames(stream, conn, &tx);
-                        let _ = state.connected.fetch_update(
+                        let _ = state.connected.try_update(
                             Ordering::Relaxed,
                             Ordering::Relaxed,
                             |n| Some(n.saturating_sub(1)),

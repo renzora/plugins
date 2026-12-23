@@ -9,7 +9,7 @@
 
 [package]
 name = "blender_link"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
 description = "Live link from Blender: objects, meshes with their modifiers, materials and lights update in the editor as you work in Blender, and are saved into the project as models. Installing this plugin also installs its Blender add-on into every Blender 4.2+ on this machine and enables it in Blender's preferences; the add-on's source is public, in this plugin's addon folder."
 
