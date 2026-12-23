@@ -31,11 +31,11 @@ pub const MEMORY_TOOL: &str = "memory_report";
 pub const CREATE_TOOL: &str = "create_project";
 
 /// What the editor holds in memory now: the process total, and what each kind
-/// of asset accounts for in it. Answered at once: the breakdown is kept
-/// current by the engine twice a second.
+/// of asset accounts for in it. Measured now: the engine takes the costly rows
+/// only when the report is read, so they need the world passed in.
 pub fn memory_report(world: &World) -> ToolReply {
     match world.get_resource::<renzora::load_timeline::AssetMemory>() {
-        Some(memory) => ToolReply::Text(memory.report()),
+        Some(memory) => ToolReply::Text(memory.report_in(world)),
         None => ToolReply::Failed(
             "this editor does not report asset memory; it predates the memory breakdown".into(),
         ),

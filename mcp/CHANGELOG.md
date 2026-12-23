@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.9.0
+
+- feat: `profiler_frame` lays out how one frame ran: each thread's work, scheduling and idle time, and each schedule's sync points, exclusive systems and critical path. Needs an r1-alpha8 nightly whose companion answers `profiler.frame`.
+- perf: the input player no longer rebuilds its window query every frame.
+- fix: `editor_state` lists the first 20 selected ids and counts the rest, so a Select All in a big scene no longer makes the reply too large to read.
+- fix: `memory_report` measures the breakdown when it is asked for. Needs an r1-alpha8 nightly that has `AssetMemory::report_in`.
+- docs: `add_ui` says the template becomes scene entities, so editing the .html file afterwards does not change the canvas.
+- fix: `editor_state` reports `playing` while a game started with Play is running, and `inspect_entity` says its values are the editor's, not the game's.
+- docs: `game_screenshot` no longer claims the editor mirrors the running game.
+- fix: `spawn_entity` with `collider: false` spawns the shape without physics. Needs an r1-alpha8 nightly that has `renzora::physics::NoDefaultCollider`.
+
 ## 1.8.0
 
 - fix: builds again on engines without the Getting Started tutorial; the `tutorial` editor request is gone with it.

@@ -1,12 +1,12 @@
 //! Tools that reach into the game Play is running, rather than the editor:
 //! see it, and play it.
 //!
-//! Everything else in this plugin already sees the running game, because while
-//! one is connected the editor's own world mirrors it (`renzora_live_link`):
-//! `scene_tree` lists what the game spawned, `inspect_entity` reads the
-//! player's live position, `set_component_field` changes the game. What the
-//! mirror cannot give is the game's picture and the game's input, and those
-//! two travel over the same link through [`renzora::GameLink`].
+//! The game is a process of its own, and the live link (`renzora_live_link`)
+//! carries only its picture and its input, through [`renzora::GameLink`]. It
+//! used to mirror the game's world into the editor's as well; that was removed
+//! because it made Play hitch, so `scene_tree` and `inspect_entity` read the
+//! editor's scene while a game runs. Live values come from Simulate, which runs
+//! the scene inside the editor.
 
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};

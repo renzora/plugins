@@ -219,12 +219,12 @@ pub fn start(world: &mut World, name: &str, args: &Value, reply: Sender<ToolRepl
 }
 
 /// Run one frame of the front job.
-fn play(world: &mut World) {
-    let Some(window) = world
-        .query_filtered::<Entity, With<PrimaryWindow>>()
-        .iter(world)
-        .next()
-    else {
+///
+/// The window query is a parameter, not `world.query_filtered`: this runs on
+/// every frame, and a query built inside it is matched against every
+/// archetype each time.
+fn play(world: &mut World, windows: &mut QueryState<Entity, With<PrimaryWindow>>) {
+    let Some(window) = windows.iter(world).next() else {
         return;
     };
 

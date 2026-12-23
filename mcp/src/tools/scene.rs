@@ -5,7 +5,7 @@ use bevy::ecs::component::ComponentId;
 use bevy::prelude::*;
 // The engine's physics data, not a physics engine's: it saves with the scene
 // and is simulated by whichever backend the project selected.
-use renzora::physics::{CollisionShapeData, PhysicsBackends, PhysicsBodyData};
+use renzora::physics::{CollisionShapeData, NoDefaultCollider, PhysicsBackends, PhysicsBodyData};
 use renzora::serde_json::Value;
 use renzora::{unique_entity_name, MeshColor, MeshPrimitive, ShapeRegistry};
 
@@ -111,6 +111,10 @@ fn spawn_from_args(world: &mut World, args: &Value) -> Result<Entity, String> {
                 .entity_mut(entity)
                 .insert((collider, PhysicsBodyData::static_body()));
         }
+    } else if shape != "none" {
+        // The editor makes every new shape solid a frame later unless told
+        // not to, so `collider: false` used to come back with one anyway.
+        world.entity_mut(entity).insert(NoDefaultCollider);
     }
 
     // Inserting the relationship rather than calling `add_child`: `ChildOf` is

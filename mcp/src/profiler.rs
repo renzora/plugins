@@ -40,7 +40,7 @@ pub fn build(app: &mut App) {
 }
 
 pub fn is_profiler_tool(name: &str) -> bool {
-    matches!(name, "profiler_record" | "profiler_status" | "profiler_summary" | "profiler_spikes")
+    matches!(name, "profiler_record" | "profiler_status" | "profiler_summary" | "profiler_spikes" | "profiler_frame")
 }
 
 /// Send the question; [`collect`] answers it.
@@ -66,6 +66,20 @@ pub fn start(world: &mut World, name: &str, args: &Value, reply: Sender<ToolRepl
         "profiler_status" => jobs.submit("profiler.status", "profiler", &query),
         "profiler_summary" => jobs.submit("profiler.summary", "profiler", &query),
         "profiler_spikes" => jobs.submit("profiler.spikes", "profiler", &query),
+        // Sent as plain JSON rather than `renzora::job_args::ProfilerFrameQuery`,
+        // so this plugin still builds against an engine from before that type:
+        // there the companion answers that it has no such question.
+        "profiler_frame" => jobs.submit(
+            "profiler.frame",
+            "profiler",
+            &serde_json::json!({
+                "seconds": seconds,
+                "limit": limit,
+                "frame": args.get("frame").and_then(Value::as_u64),
+                "pick": args.get("pick").and_then(Value::as_str),
+                "schedule": args.get("schedule").and_then(Value::as_str),
+            }),
+        ),
         other => {
             let _ = reply.send(ToolReply::Failed(format!("no such tool: {other}")));
             return;

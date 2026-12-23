@@ -88,6 +88,7 @@ the console of whatever project is open.
 | `profiler_status` | What the companion is profiling, how much it has, and what else it could |
 | `profiler_summary` | Frame times, the slowest systems and GPU passes over the last few seconds |
 | `profiler_spikes` | The slowest frames, and what took longer than usual in each |
+| `profiler_frame` | How one frame ran: threads' work, scheduling and idle time, sync points, exclusive systems, each schedule's critical path |
 | `memory_report` | What the editor holds in memory now, by kind of asset, and how much is outside the assets |
 | `project_load` | How long the last project load took, stage by stage; with `reload`, reopens the project (unsaved-changes prompt included) and times a fresh load; with `wait`, times the next load however it starts, such as a project opened from the launcher |
 | `create_project` | Creates a new project in a new or empty folder and opens it, with no folder picker; answers once it has loaded |

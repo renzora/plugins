@@ -159,7 +159,7 @@ impl ServerState {
         // for the rest of the session.
         let _ = self
             .live
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
                 Some(n.saturating_sub(1))
             });
     }

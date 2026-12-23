@@ -366,8 +366,22 @@ fn catalogue() -> Value {
             }
         },
         {
+            "name": "profiler_frame",
+            "description": "How one frame actually ran, laid out from its timeline rather than totalled: for each thread its work, scheduling (the executor's own time, run conditions included) and idle time; for each schedule its wall time, how parallel it ran, its sync points (apply_deferred) and exclusive systems, and its critical path, the chain of spans that decided when it ended, split into work and waiting between spans. Use it when a schedule takes far longer than its systems add up to: the waits say where the rest went. Pass schedule to list that schedule's whole path step by step.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "seconds": { "type": "number", "description": "The window to pick a frame from. Default 5." },
+                    "pick": { "type": "string", "enum": ["median", "slowest", "newest"], "description": "Which frame of the window. Default median, a typical frame." },
+                    "frame": { "type": "integer", "description": "A frame by index instead, as profiler_spikes names them." },
+                    "schedule": { "type": "string", "description": "Part of a schedule's name, e.g. Update: list its whole critical path." },
+                    "limit": { "type": "integer", "description": "How many schedules to list, slowest first. Default 15." }
+                }
+            }
+        },
+        {
             "name": "game_screenshot",
-            "description": "A PNG of the game Play is running, taken by the game itself. While a game runs the editor mirrors it, so scene_tree and inspect_entity show its live state and set_component_field changes it; this adds the picture. Needs set_play_mode play first, and a second or two for the game to connect.",
+            "description": "A PNG of the game Play is running, taken by the game itself. The game is its own process and the editor does not mirror it: scene_tree and inspect_entity show the editor's scene, not the game's live state. To read live values, run the scene with set_play_mode simulate instead. Needs set_play_mode play first, and a second or two for the game to connect.",
             "inputSchema": { "type": "object", "properties": {} }
         },
         {
@@ -757,7 +771,7 @@ fn catalogue() -> Value {
         },
         {
             "name": "add_ui",
-            "description": "Show an .html UI template (HUD, menu, health bar, dialog) on a screen canvas of its own. list_assets kind ui (source engine for the templates) shows what exists. Edit the .html file itself to change the UI.",
+            "description": "Show an .html UI template (HUD, menu, health bar, dialog) on a screen canvas of its own. list_assets kind ui (source engine for the templates) shows what exists. The template's elements become entities in the scene, under the canvas: the canvas does not read the file afterwards, so change the UI through the elements (set_component_field on their UiMarkup, or the editor's Edit as HTML), or remove the canvas and add the edited file again.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

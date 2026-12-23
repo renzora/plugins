@@ -37,7 +37,10 @@ pub(super) fn editor_state(world: &mut World) -> ToolReply {
     out.push_str(&crate::load::phase(world));
     out.push('\n');
 
+    // Play runs the game as its own process and the editor stays `Editing`
+    // throughout, so the state alone said "editing" with a game on screen.
     let mode = match world.get_resource::<PlayModeState>() {
+        Some(play) if play.game_launched => "playing (the game runs in its own process; read it with game_screenshot and read_console)",
         Some(play) if play.is_playing() => "playing",
         Some(play) if play.is_paused() => "paused",
         Some(play) if play.is_simulating() => "simulating",
@@ -51,8 +54,21 @@ pub(super) fn editor_state(world: &mut World) -> ToolReply {
         if selected.is_empty() {
             out.push_str("selection: nothing\n");
         } else {
-            let ids: Vec<String> = selected.iter().map(|e| entity_id(*e)).collect();
-            out.push_str(&format!("selection: {}\n", ids.join(", ")));
+            // Select All in a big scene is tens of thousands of ids, which made
+            // this reply too large for a client to read at all. List a few and
+            // count the rest; scene_tree is the tool for the whole picture.
+            const LISTED: usize = 20;
+            let ids: Vec<String> = selected.iter().take(LISTED).map(|e| entity_id(*e)).collect();
+            if selected.len() > LISTED {
+                out.push_str(&format!(
+                    "selection: {} entities: {} and {} more\n",
+                    selected.len(),
+                    ids.join(", "),
+                    selected.len() - LISTED
+                ));
+            } else {
+                out.push_str(&format!("selection: {}\n", ids.join(", ")));
+            }
         }
     }
 
@@ -310,6 +326,16 @@ pub(super) fn inspect_entity(world: &mut World, args: &Value) -> ToolReply {
         .map(|n| n.as_str().to_string())
         .unwrap_or_else(|| "<unnamed>".into());
     let mut out = format!("{} [{}]\n", name, entity_id(entity));
+    // The game Play started is a separate process with a world of its own, and
+    // nothing copies it back here, so these are the scene's values, not the
+    // game's. Said up front, because otherwise a script that is working looks
+    // like one that never moved anything.
+    if world.get_resource::<PlayModeState>().is_some_and(|p| p.game_launched) {
+        out.push_str(
+            "  (a game is running in its own process: these are the editor's values, not the game's. \
+             Use set_play_mode simulate to read live values here.)\n",
+        );
+    }
 
     for (shown, full) in components {
         let Some(mut rows) = describe_component(world, entity, &full) else {
