@@ -39,7 +39,8 @@ use bevy::{
         render_phase::{PhaseItem, ViewBinnedRenderPhases, ViewSortedRenderPhases},
         render_resource::{
             BindGroup, BindGroupEntries, Extent3d, PipelineCache, SpecializedRenderPipelines,
-            TextureDescriptor, TextureDimension, TextureFormat, TextureUsages, UniformBuffer,
+            TextureDescriptor, TextureDimension, TextureFormat, TextureUsages,
+            TextureViewDimension, UniformBuffer,
         },
         renderer::{RenderDevice, RenderQueue},
         texture::{FallbackImage, GpuImage, TextureCache},
@@ -241,6 +242,7 @@ fn prepare_lightmap(
                 format,
                 usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             },
         );
 
@@ -260,6 +262,7 @@ fn prepare_lightmap(
                 format: stencil_format,
                 usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             },
         );
 
@@ -274,6 +277,7 @@ fn prepare_lightmap(
                 format: TextureFormat::Rgba16Float,
                 usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             },
         );
 
@@ -298,6 +302,10 @@ fn prepare_lightmap(
                     format,
                     usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
                     view_formats: &[],
+                    // Named, not inferred: with one camera combined this has a
+                    // single layer, which would be inferred as a plain 2D
+                    // texture while the shader binds an array.
+                    texture_binding_view_dimension: Some(TextureViewDimension::D2Array),
                 },
             );
 

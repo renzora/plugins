@@ -176,6 +176,7 @@ fn prepare(
                 format: GBUFFER_FORMAT,
                 usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             },
         );
         let world_from_clip = view.world_from_view.to_matrix() * view.clip_from_view.inverse();

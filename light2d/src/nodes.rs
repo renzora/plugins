@@ -61,6 +61,7 @@ pub fn create_lightmap(
             mip_level_count: Some(1),
             base_array_layer: combine_lightmap_to.1,
             array_layer_count: Some(1),
+            swizzle: default(),
         })
     } else {
         &lightmap_texture.0.default_view
@@ -157,6 +158,7 @@ pub fn apply_lightmap(
                     mip_level_count: Some(1),
                     base_array_layer: 0,
                     array_layer_count: None,
+                    swizzle: default(),
                 });
 
         render_context.render_device().create_bind_group(

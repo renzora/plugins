@@ -81,10 +81,12 @@ fn lights_the_scene(layers: Option<&RenderLayers>) -> bool {
     layers.is_none_or(|l| l.intersects(&RenderLayers::default()))
 }
 
+type SceneCameras =
+    QueryState<(&'static GlobalTransform, &'static Camera, Option<&'static RenderLayers>), With<Camera3d>>;
+
 /// The camera the player is looking through: the first active one on the
 /// scene's layer, which skips the editor's offscreen thumbnail rigs.
-fn camera_position(world: &mut World) -> Option<Vec3> {
-    let mut q = world.query_filtered::<(&GlobalTransform, &Camera, Option<&RenderLayers>), With<Camera3d>>();
+fn camera_position(world: &World, q: &mut SceneCameras) -> Option<Vec3> {
     q.iter(world)
         .find(|(_, c, l)| c.is_active && lights_the_scene(*l))
         .map(|(t, _, _)| t.translation())
@@ -147,9 +149,17 @@ fn set_play_state(world: &mut World, entity: Entity, state: &str) {
 
 /// Keep each kind's emitters over the camera, as many playing as it is
 /// falling hard.
-pub fn follow_precipitation(world: &mut World) {
+///
+/// The queries are parameters, not `world.query` calls: this runs every frame,
+/// and a query built inside it is matched against every archetype each time
+/// (the emitter one once per kind and layer).
+pub fn follow_precipitation(
+    world: &mut World,
+    weathers: &mut QueryState<&Weather>,
+    emitters: &mut QueryState<(Entity, &PrecipitationEmitter)>,
+    cameras: &mut SceneCameras,
+) {
     let state = *world.resource::<WeatherState>();
-    let mut weathers = world.query::<&Weather>();
     let active = weathers.iter(world).find(|w| w.enabled).cloned();
     let any_enabled = active.is_some();
     let shown = |kind: Precipitation| {
@@ -158,14 +168,13 @@ pub fn follow_precipitation(world: &mut World) {
             Precipitation::Snow => w.snow_particles,
         })
     };
-    let camera = camera_position(world);
+    let camera = camera_position(world, cameras);
     let heading = world.get_resource::<renzora::WindState>().map(|w| w.direction);
 
     for (kind, layer) in Precipitation::ALL.into_iter().flat_map(|k| (0..LAYERS).map(move |l| (k, l))) {
         let wanted = shown(kind) && kind.amount(&state) > LAYER_THRESHOLDS[layer];
         let offset = LAYER_OFFSETS[layer];
         let place = |cam: Vec3| cam + Vec3::new(offset.x, kind.height(), offset.y);
-        let mut emitters = world.query::<(Entity, &PrecipitationEmitter)>();
         let emitter = emitters
             .iter(world)
             .find(|(_, e)| e.kind == kind && e.layer == layer)
